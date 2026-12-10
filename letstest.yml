@@ -1,17 +1,39 @@
+
 ---
 - name: Create Tenable scanning account
   hosts: all
   become: true
-  gather_facts: false
+  gather_facts: true
 
   tasks:
-    - name: Create Tenable scanner user
+    - name: Create Tenable scanning user
       ansible.builtin.user:
         name: cys_tenable_scaner
-        state: present
-        create_home: true
+        password: "{{ tenable_user_password | password_hash('sha512') }}"
         shell: /bin/bash
-        password: "{{ tenable_password_hash }}"
-        update_password: on_create
+        create_home: true
+        groups: sudo
+        append: true
+        state: present
       no_log: true
+
+    - name: Configure passwordless full sudo
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/cys_tenable_scaner
+        content: "cys_tenable_scaner ALL=(ALL) NOPASSWD: ALL\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
+
+    - name: Verify sudo access
+      ansible.builtin.command:
+        cmd: sudo -n -l -U cys_tenable_scaner
+      register: sudo_check
+      changed_when: false
+
+    - name: Display sudo verification
+      ansible.builtin.debug:
+        var: sudo_check.stdout
+
 
